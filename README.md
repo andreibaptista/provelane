@@ -56,7 +56,7 @@ The answer is one comment that stays up to date: proved, not proved, or could no
 | `sensitive` | More path prefixes to flag, one per line |
 | `mutants` | Lines to break on purpose, 6 by default. Each one costs a test run |
 
-There is no tagged release yet, so replace `main` with a commit id if you want a version that does not move.
+For a version that can never change under you, replace `v0.3.0` with the full commit id of that release.
 
 Use the `pull_request` event as shown, never `pull_request_target`: the job runs code from the pull request, so it must not have access to your secrets. On your machine, `provelane prove --base main` gives the same answer.
 
