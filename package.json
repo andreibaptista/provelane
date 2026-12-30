@@ -1,0 +1,14 @@
+{
+  "name": "provelane",
+  "version": "0.3.0",
+  "description": "Proof for code written by agents or people: pull requests that prove themselves, first tests taken from the documents, and a controlled line for coding agents.",
+  "type": "module",
+  "bin": { "provelane": "bin/provelane.mjs" },
+  "files": ["bin", "src", "ui", "demo", "action.yml", "answers"],
+  "scripts": { "test": "node --test test/*.test.mjs", "demo": "node bin/provelane.mjs demo" },
+  "engines": { "node": ">=20.11" },
+  "keywords": ["coding-agents", "git-worktree", "code-review", "dashboard"],
+  "author": "Andrei Baptista",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/andreibaptista/provelane.git" }
+}

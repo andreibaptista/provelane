@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Provelane</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+<body>
+<header>
+  <h1>Provelane</h1>
+  <p id="repo"></p>
+  <nav id="tabs" aria-label="Views" hidden><button id="tasksTab">Tasks</button><button id="projectTab">Project</button><button id="rulesTab">Rules</button></nav>
+  <p id="live" role="status"></p>
+</header>
+<p id="demo" hidden>Demo. The agent is a script, so nothing here cost money. The commits and the test runs are real.</p>
+<main id="tasks">
+  <nav id="queue" aria-label="Tasks"></nav>
+  <div id="task"></div>
+</main>
+<div id="project" class="view" hidden></div>
+<div id="rules" class="view" hidden></div>
+</body>
+</html>

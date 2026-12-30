@@ -1,0 +1,12 @@
+name: Provelane answers
+description: Saves answers such as "/provelane 1 bug" from the pull request with the first tests. Runs nothing from the pull request.
+branding: { icon: message-square, color: green }
+inputs:
+  token: { description: Token that can write to the repository, default: '${{ github.token }}' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/../bin/provelane.mjs" github-answer
+      env:
+        PROOF_TOKEN: ${{ inputs.token }}

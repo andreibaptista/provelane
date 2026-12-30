@@ -1,0 +1,32 @@
+name: Provelane proof
+description: Runs the tests of a pull request with and without the change, and reports whether they prove it. Uses no AI.
+branding: { icon: check-circle, color: green }
+inputs:
+  test: { description: Command that runs the tests, default: npm test }
+  setup: { description: 'Command that installs dependencies, for example "npm ci"', default: '' }
+  base: { description: Commit or branch to compare with. Taken from the pull request when empty, default: '' }
+  coverage: { description: LCOV file the test command writes, for example coverage/lcov.info, default: '' }
+  sensitive: { description: Extra path prefixes to flag, one per line, default: '' }
+  mutants: { description: How many changed lines to break on purpose. Each one is a test run, default: '6' }
+  comment: { description: Write the result as a comment on the pull request, default: 'true' }
+  require: { description: Fail the job when the change is not proved, default: 'false' }
+  token: { description: Token used for the comment, default: '${{ github.token }}' }
+outputs:
+  verdict: { description: 'proved, unproved, unknown or nothing', value: '${{ steps.proof.outputs.verdict }}' }
+runs:
+  using: composite
+  steps:
+    - id: proof
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/bin/provelane.mjs" prove
+      env:
+        PROOF_TEST: ${{ inputs.test }}
+        PROOF_SETUP: ${{ inputs.setup }}
+        PROOF_BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        PROOF_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        PROOF_COVERAGE: ${{ inputs.coverage }}
+        PROOF_SENSITIVE: ${{ inputs.sensitive }}
+        PROOF_MUTANTS: ${{ inputs.mutants }}
+        PROOF_REQUIRE: ${{ inputs.require }}
+        PROOF_PR: ${{ inputs.comment == 'true' && github.event.pull_request.number || '' }}
+        PROOF_TOKEN: ${{ inputs.token }}

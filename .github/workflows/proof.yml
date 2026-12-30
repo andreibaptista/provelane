@@ -1,0 +1,13 @@
+# Provelane checks its own changes.
+name: proof
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read, pull-requests: write }
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.before }}
