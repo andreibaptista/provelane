@@ -47,4 +47,4 @@ export function answerLocally(cfg, id, answer, by) {
   return { doubt: d, task: task && join(tasks, task.name) };
 }
 
-export const parseAnswers = body => [...String(body).matchAll(/^\s*\/provelane\s+(\d{1,3})\s+(bug|correct|unknown)\b/gim)].map(m => ({ n: Number(m[1]), answer: m[2].toLowerCase() }));
+export const parseAnswers = body => [...String(body).matchAll(/^\s*\/provelane\s+#?(\d{1,3})[:.]?\s+(bug|correct|unknown)\b/gim)].map(m => ({ n: Number(m[1]), answer: m[2].toLowerCase() }));

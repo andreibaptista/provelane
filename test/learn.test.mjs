@@ -138,3 +138,8 @@ test('answers are read line by line', () => {
   assert.deepEqual(parseAnswers('> /provelane 1 bug\n/provelane 2 Correct\nsay /provelane 3 bug'), [{ n: 2, answer: 'correct' }]);
   assert.ok(existsSync(join(dir, 'README.md')));
 });
+
+test('a question number can be written as people write it', () => {
+  assert.deepEqual(parseAnswers('/provelane #1 bug\n/provelane 2: correct\n/provelane 3. unknown').map(a => a.n), [1, 2, 3]);
+  assert.deepEqual(parseAnswers('/provelane #1 maybe\n/provelane #x bug'), []);
+});
