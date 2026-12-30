@@ -1,7 +1,7 @@
 {
   "name": "provelane",
   "version": "0.3.0",
-  "description": "Proof for code written by agents or people: pull requests that prove themselves, first tests taken from the documents, and a controlled line for coding agents.",
+  "description": "Proof for code written by agents or people: pull requests that prove themselves, first tests taken from the documents, and a queue that checks the work of coding agents.",
   "type": "module",
   "bin": { "provelane": "bin/provelane.mjs" },
   "files": ["bin", "src", "ui", "demo", "action.yml", "answers"],

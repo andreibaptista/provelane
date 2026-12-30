@@ -1,6 +1,7 @@
 import { ask, readVerdict } from './agent.mjs';
 import { tasks as readTasks } from './config.mjs';
 import { deliver, watchCi } from './deliver.mjs';
+import { isTest } from './files.mjs';
 import { apply, CHECKS, fold } from './fold.mjs';
 import { addWorktree, changed, commitAll, discard, git, head, size } from './git.mjs';
 import { Log, takeLock } from './log.mjs';
@@ -115,7 +116,9 @@ export class Controller {
     if (round.n === 1 && redSha) await git(cwd, 'checkout', redSha, '--', ...testFiles);
     const sha = await commitAll(cwd, round.n === 1 ? task.title : `${task.title} (round ${round.n})`) || await head(cwd);
     if (sha === before) throw new Attention('The builder finished without changing any file.');
-    this.emit('commit', { task: task.id, round: round.n, sha, ...await size(cwd, t.base) });
+    // What the new round changed is kept, so the dashboard can show how a problem was fixed.
+    const fix = last ? (await git(cwd, 'diff', '--no-color', '--no-ext-diff', before, sha)).slice(0, 6000) : undefined;
+    this.emit('commit', { task: task.id, round: round.n, sha, fix, ...await size(cwd, t.base) });
   }
 
   async writeFailingTests(task, t, cwd) {
@@ -171,7 +174,8 @@ export class Controller {
         }
         vote(name, { vote: 'running' });
         const v = await this.verdict(`review-${name}`, task, t, prompts.review(name, task, diff), cwd);
-        vote(name, v ? { vote: v.approve ? 'approve' : 'reject', summary: v.summary, findings: v.findings } : { vote: 'error', summary: 'The reviewer gave no usable verdict twice.' });
+        const promises = v && name === 'behaviour' ? await this.evidence(task, t, sha, v.promises, cwd) : undefined;
+        vote(name, v ? { vote: v.approve ? 'approve' : 'reject', summary: v.summary, findings: v.findings, promises } : { vote: 'error', summary: 'The reviewer gave no usable verdict twice.' });
       }));
       if (Object.values(round.checks).some(c => c.vote === 'error')) throw new Attention('A reviewer gave no usable verdict twice.');
       // The verdicts are about one commit. If the folder moved under the reviewers, they are void.
@@ -179,6 +183,18 @@ export class Controller {
     }
     const approvals = CHECKS.filter(n => round.checks[n].vote === 'approve').length;
     this.emit('gate', { task: task.id, round: round.n, approvals, passed: approvals === CHECKS.length, sha });
+  }
+
+  // The reviewer names a test for each promise. The controller looks it up, because a name is easy to invent.
+  async evidence(task, t, sha, promises, cwd) {
+    const flat = s => s.replace(/\s+/g, ' ').trim(), at = (commit, file) => git(cwd, 'show', `${commit}:${file}`).catch(() => '');
+    const red = t.rounds[0].red?.sha, out = [];
+    for (const p of promises) {
+      const known = !!p.file && !!p.test && isTest(p.file), found = known && (await at(sha, p.file)).includes(p.test);
+      out.push({ says: p.says, quote: p.quote && flat(task.body).includes(flat(p.quote)) ? p.quote : '',
+        ...(found && { file: p.file, test: p.test, first: !!red && (await at(red, p.file)).includes(p.test) }) });
+    }
+    return out;
   }
 
   // 4. Deliver: exactly the commit the gate approved. Merging stays with a person.

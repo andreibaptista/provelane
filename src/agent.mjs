@@ -10,6 +10,11 @@ export const VERDICT = {
   },
 };
 
+// The behaviour reviewer also lists what the task promises and the test that checks each promise.
+const text = { type: 'string' };
+export const BEHAVIOUR = { ...VERDICT, required: [...VERDICT.required, 'promises'], properties: { ...VERDICT.properties,
+  promises: { type: 'array', items: { type: 'object', required: ['says', 'quote', 'file', 'test'], additionalProperties: false, properties: { says: text, quote: text, file: text, test: text } } } } };
+
 const readOnly = role => role.startsWith('review-') || role === 'study';
 
 export function claudeArgs(cfg, { role, session, schema }) {
@@ -30,7 +35,7 @@ export function claudeArgs(cfg, { role, session, schema }) {
 }
 
 // Runs one agent turn and reports context use while it works.
-export async function ask(cfg, { role, task, round, prompt, session, cwd, onContext, schema = role.startsWith('review-') ? VERDICT : null }) {
+export async function ask(cfg, { role, task, round, prompt, session, cwd, onContext, schema = role === 'review-behaviour' ? BEHAVIOUR : role.startsWith('review-') ? VERDICT : null }) {
   const env = { PROVELANE_ROLE: role, PROVELANE_TASK: task, PROVELANE_ROUND: String(round), PROVELANE_SESSION: session || '' };
   let id = session, window = cfg.contextWindow, used = 0, result = null;
   const onLine = line => {
@@ -62,5 +67,6 @@ export function readVerdict(answer) {
   if (!v) { try { v = JSON.parse(answer.text.slice(answer.text.indexOf('{'), answer.text.lastIndexOf('}') + 1)); } catch { return null; } }
   if (typeof v?.approve !== 'boolean' || !Array.isArray(v.findings)) return null;
   const findings = v.findings.map(f => ({ severity: f.severity === 'note' ? 'note' : 'blocker', where: String(f.where || ''), problem: String(f.problem || '') }));
-  return { approve: v.approve && !findings.some(f => f.severity === 'blocker'), summary: String(v.summary || ''), findings };
+  const promises = Array.isArray(v.promises) ? v.promises.filter(p => p?.says).slice(0, 20).map(p => ({ says: String(p.says), quote: String(p.quote || ''), file: String(p.file || ''), test: String(p.test || '') })) : [];
+  return { approve: v.approve && !findings.some(f => f.severity === 'blocker'), summary: String(v.summary || ''), findings, promises };
 }

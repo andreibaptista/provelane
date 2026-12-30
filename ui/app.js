@@ -1,10 +1,9 @@
 import { apply, CHECKS, empty } from '/fold.mjs';
 
 const $ = id => document.getElementById(id);
-const NS = 'http://www.w3.org/2000/svg';
 // Everything on this page was written by agents, so text is only ever set as text.
 function el(tag, attrs = {}, ...kids) {
-  const svg = ['svg', 'g', 'path', 'circle', 'text', 'rect', 'title'].includes(tag), n = svg ? document.createElementNS(NS, tag) : document.createElement(tag);
+  const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (k === 'on') n.addEventListener('click', v); else if (k === 'style') Object.assign(n.style, v); else if (v != null && v !== false) n.setAttribute(k, v);
   n.append(...kids.flat().filter(k => k != null && k !== false));
   return n;
@@ -16,93 +15,115 @@ const VOTE = { approve: 'pass', reject: 'fail', error: 'fail', running: 'run', s
 let state = empty(), picked = decodeURIComponent(location.hash.slice(1)), pending = false, rules = null, learned = null, hasRules = false, hasLearned = false, view = 'tasks';
 
 const last = t => t.rounds.at(-1);
-const active = (t, stage) => t.status === 'running' && t.stage === stage;
-
-function stages(t) {
-  const r = last(t), stuck = t.status === 'attention';
-  const ready = VOTE[t.ready?.vote] || (t.rounds.length ? 'pass' : '');
-  const isolate = t.worktree ? 'pass' : active(t, 'isolate') ? 'run' : stuck ? 'fail' : '';
-  const build = r?.commit ? 'pass' : active(t, 'build') ? 'run' : stuck && r && t.stage === 'build' ? 'fail' : '';
-  const prove = r?.gate ? (r.gate.passed ? 'pass' : 'fail') : active(t, 'prove') ? 'run' : stuck && t.stage === 'prove' ? 'fail' : '';
-  const deliver = t.status === 'delivered' ? 'pass' : active(t, 'deliver') ? 'run' : stuck && t.stage === 'deliver' ? 'fail' : '';
-  return { isolate, ready, build, prove, deliver };
-}
-
 function words(t) {
   if (t.status === 'attention') return t.ready?.vote === 'reject' ? 'Needs an answer from you' : 'Needs you';
   if (t.ready?.vote === 'running') return 'Checking that the task is clear';
-  if (t.status === 'delivered') return t.rounds.length === 1 ? 'Delivered in 1 round' : `Delivered in ${t.rounds.length} rounds`;
+  if (t.status === 'delivered') return t.rounds.length === 1 ? 'Delivered, first version' : `Delivered, version ${t.rounds.length}`;
   if (t.status === 'queued') return 'Waiting';
-  const what = { isolate: 'Creating the worktree', build: t.step === 'test' ? 'Writing a failing test' : 'Building', prove: 'Proving', deliver: 'Delivering' }[t.stage];
-  return last(t) ? `${what}, round ${last(t).n}` : what;
-}
-
-function map(t) {
-  const s = stages(t), r = last(t), out = [];
-  const Y = [48, 114, 180, 246], MID = 147, votes = CHECKS.map(n => VOTE[r?.checks[n]?.vote] || '');
-  const rail = (d, c) => out.push(el('path', { d, class: `rail ${c === 'skip' ? '' : c}` }));
-  const stop = (x, y, c, big) => {
-    out.push(el('circle', { cx: x, cy: y, r: big ? 17 : 11, class: `stop ${c}` }));
-    const k = big ? 1 : .62;
-    if (c === 'pass') out.push(el('path', { class: 'mark', d: `M${x - 7 * k} ${y}l${5 * k} ${5 * k} ${9 * k}-${10 * k}` }));
-    if (c === 'fail') out.push(el('path', { class: 'mark', d: `M${x - 5 * k} ${y - 5 * k}l${10 * k} ${10 * k}m0-${10 * k}l-${10 * k} ${10 * k}` }));
-  };
-  const label = (x, y, text, sub, anchor = 'middle') => out.push(el('text', { x, y, 'text-anchor': anchor }, text), el('text', { x, y: y + 17, class: 'sub', 'text-anchor': anchor }, sub));
-  rail(`M50 ${MID}H140`, s.isolate === 'pass' ? (s.ready === 'run' ? 'run' : 'pass') : '');
-  rail(`M140 ${MID}H230`, s.ready === 'pass' ? (s.build === 'run' ? 'run' : r ? 'pass' : '') : '');
-  Y.forEach((y, i) => {
-    const c = votes[i], done = c === 'pass' || c === 'fail';
-    rail(`M230 ${MID}C300 ${MID} 290 ${y} 350 ${y}H400`, done ? 'pass' : c);
-    rail(`M400 ${y}H560C620 ${y} 610 ${MID} 680 ${MID}`, r?.gate || done ? (c === 'skip' ? '' : c) : '');
-  });
-  rail(`M680 ${MID}H850`, r?.gate?.passed ? (s.deliver === 'run' ? 'run' : 'pass') : '');
-  stop(50, MID, s.isolate, true); stop(140, MID, s.ready); label(140, MID + 42, 'Ready', { pass: 'clear', fail: 'not clear', run: 'reading' }[s.ready] || ''); label(50, MID + 42, 'Isolate', t.worktree ? t.base.slice(0, 8) : 'worktree');
-  stop(230, MID, s.build, true); label(230, MID + 42, 'Build', r?.commit ? `${r.commit.sha.slice(0, 8)}` : t.rounds[0]?.red?.ok ? 'test fails' : 'test first');
-  CHECKS.forEach((n, i) => { stop(400, Y[i], votes[i] === 'skip' ? '' : votes[i]); label(422, Y[i] - 10, cap(n), '', 'start'); out.push(el('text', { x: 422, y: Y[i] + 21, class: 'sub' }, { approve: 'approved', reject: 'sent back', error: 'no verdict', running: 'reading', skipped: 'not asked' }[r?.checks[n]?.vote] || '')); });
-  const votesIn = CHECKS.filter(n => r?.checks[n]?.vote === 'approve').length;
-  stop(680, MID, r?.gate ? (r.gate.passed ? 'pass' : 'fail') : '', true); label(680, MID + 42, `${votesIn} of 4`, 'approvals');
-  const d = t.delivery;
-  stop(850, MID, s.deliver, true); label(850, MID + 42, 'Deliver', d?.url ? `PR #${d.url.split('/').at(-1)}${d.ci ? `, CI ${{ pass: 'passed', fail: 'failed', pending: 'running', none: 'not set up' }[d.ci]}` : ''}` : d ? 'branch ready' : '');
-  return el('div', { class: 'map' }, el('svg', { viewBox: '0 0 920 285', role: 'img', 'aria-label': `${words(t)}. ${votesIn} of 4 approvals.` }, out));
+  const what = { isolate: 'Creating the worktree', build: t.step === 'test' ? 'Writing a failing test' : 'Building', prove: 'Testing and reviewing', deliver: 'Delivering' }[t.stage];
+  return last(t) ? `${what}, version ${last(t).n}` : what;
 }
 
 const points = list => (list.length ? el('ul', {}, list.map(f => el('li', { class: f.severity }, el('code', {}, f.where), ` ${f.problem}`))) : null);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// What a person opened or closed stays that way while new events redraw the page.
+const toggled = new Map();
+function fold(key, title, open, ...kids) {
+  const d = el('details', { 'data-key': key }, el('summary', {}, title), kids);
+  d.open = toggled.get(key) ?? open;
+  d.addEventListener('toggle', () => toggled.set(key, d.open));
+  return d;
+}
 
-function rounds(t) {
-  const c = t.ready, ready = c && c.vote !== 'running' && el('section', { class: 'round' }, el('h3', {}, 'Is the task ready?'), el('dl', {}, el('dt', { class: VOTE[c.vote] }, c.vote === 'approve' ? 'Yes' : 'Not yet'), el('dd', {}, c.summary || 'No usable answer.', points(c.findings))));
-  if (!t.rounds.length) return ready || el('p', { class: 'none' }, 'No rounds yet.');
-  return [...t.rounds].reverse().map(r => el('section', { class: 'round' },
-    el('h3', {}, `Round ${r.n}`, r.commit && el('span', {}, el('span', { class: 'sha' }, r.commit.sha.slice(0, 8)), ` ${r.commit.files} ${r.commit.files === 1 ? 'file' : 'files'}, +${r.commit.added} −${r.commit.removed}`)),
-    el('dl', {}, r.red && [el('dt', { class: r.red.ok ? 'pass' : 'fail' }, 'Test first'), el('dd', {}, r.red.ok ? 'The new test failed before the code existed.' : 'The new test passed too early.')],
-      r.tests && [el('dt', { class: r.tests.ok ? 'pass' : 'fail' }, 'Test suite'), el('dd', {}, r.tests.ok ? 'Passes.' : [`Fails.`, el('details', {}, el('summary', {}, 'Output'), el('pre', { tabindex: 0 }, r.tests.output))])],
-      CHECKS.filter(n => r.checks[n]).map(n => { const c = r.checks[n];
-        return [el('dt', { class: VOTE[c.vote] }, cap(n)), el('dd', {}, c.summary || 'Reading the change.', points(c.findings))]; }).flat()))).concat(ready || []);
+const judged = t => [...t.rounds].reverse().find(r => r.checks.behaviour?.promises?.length);
+
+// The answer comes first: can this be trusted, and why?
+function answer(t) {
+  const list = judged(t)?.checks.behaviour.promises || [], bare = list.filter(p => !p.test).length, r = last(t);
+  if (t.status === 'attention') return ['fail', t.ready?.vote === 'reject' ? 'Needs an answer' : 'Not proven', t.ready?.vote === 'reject' ? 'Nothing was built, because a builder would have to guess.' : t.reason];
+  if (t.status === 'delivered') {
+    if (!list.length) return ['pass', 'Delivered', 'The tests pass and four reviewers approved. This record has no list of promises.'];
+    return bare ? ['wait', 'Partly proven', `${bare} of ${plural(list.length, 'promise')} ${bare === 1 ? 'has' : 'have'} no test.`]
+      : ['pass', 'Proven', `${list.length === 1 ? 'The promise in this task has' : `Each of the ${list.length} promises in this task has`} a passing test.`];
+  }
+  if (t.status === 'queued') return ['', 'Waiting', 'This task has not started.'];
+  return ['run', 'Not proven yet', `${words(t)}.`];
+}
+
+function promises(t) {
+  const r = judged(t);
+  if (!r) return t.rounds.length > 0 && el('section', { class: 'part' }, el('h3', {}, 'What the task promises'), el('p', { class: 'hint' }, 'The list appears once the tests pass and the change has been read.'));
+  return el('section', { class: 'part' }, el('h3', {}, 'What the task promises'),
+    el('ol', { class: 'claims' }, r.checks.behaviour.promises.map(p => el('li', { class: p.test ? 'pass' : 'wait' },
+      el('div', {}, el('b', {}, p.says), p.quote && el('q', {}, p.quote.replaceAll('`', ''))),
+      el('div', {}, p.test ? [el('b', {}, 'Tested'), el('span', {}, p.first ? 'Written first, and failing until the code existed.' : 'Written later, together with the code.'), el('code', {}, p.test), el('small', {}, p.file)]
+        : [el('b', {}, 'No test'), el('span', {}, 'Nothing checks this automatically.')])))));
+}
+
+const code = text => el('pre', { class: 'diff', tabindex: 0 }, text.split('\n').filter(l => /^([-+ ](?![-+]{2} )|diff )/.test(l)).map(l => (l.startsWith('diff ') ? el('i', {}, l.split(' b/').at(-1) + '\n') : el('span', { class: l[0] === '+' ? 'add' : l[0] === '-' ? 'cut' : '' }, l + '\n'))));
+const gist = output => {
+  const lines = output.split('\n').map(l => l.trim());
+  return (lines.find(l => /\S !=+ \S/.test(l)) || lines.find(l => /^(E\s+)?\w*(Error|Exception)\b/.test(l)) || '').slice(0, 160);
+};
+
+// Every problem that was stopped, with the change that answered it.
+function caught(t) {
+  const items = t.rounds.flatMap(r => {
+    if (r.tests && !r.tests.ok) return [{ r, who: 'Test suite', what: 'The tests failed.', output: r.tests.output }];
+    return CHECKS.filter(n => r.checks[n]?.vote === 'reject').map(n => ({ r, who: `${cap(n)} review`, what: r.checks[n].summary, findings: r.checks[n].findings }));
+  });
+  if (!items.length) return t.status === 'delivered' && el('section', { class: 'part' }, el('h3', {}, 'What was caught'), el('p', { class: 'hint' }, 'Nothing. The first version passed the tests and all four reviews.'));
+  return el('section', { class: 'part' }, el('h3', {}, 'What was caught'), el('ol', { class: 'caught' }, items.map(({ r, who, what, findings, output }) => {
+    const next = t.rounds.find(x => x.n === r.n + 1), fix = next?.commit?.fix, key = `${t.id}/${r.n}/${who}`;
+    const same = who === 'Test suite' ? next?.tests?.ok : next?.checks[who.split(' ')[0].toLowerCase()]?.vote === 'approve';
+    return el('li', {},
+      el('p', { class: 'who' }, `Version ${r.n}, ${who.toLowerCase()}`),
+      el('p', { class: 'what' }, what), findings && points(findings), output && [gist(output) && el('p', {}, el('code', {}, gist(output))), fold(`${key}/out`, 'Test output', false, el('pre', { tabindex: 0 }, output))],
+      next ? el('div', { class: 'fixed' }, el('p', { class: same ? 'pass' : 'run' }, same ? `Fixed in version ${next.n}` : next.commit ? `Version ${next.n} tries to fix it` : `Version ${next.n} is being written`), fix && fold(`${key}/fix`, 'The change', fix.split('\n').length < 45, code(fix))) : el('p', { class: 'fail' }, 'Not fixed yet'));
+  })));
+}
+
+function question(t) {
+  if (t.status !== 'attention') return null;
+  const c = t.ready, asks = c?.vote === 'reject' ? c.findings.filter(f => f.severity === 'blocker') : [];
+  return el('section', { class: 'part ask' }, asks.length > 0 && el('ul', {}, asks.map(f => el('li', {}, f.where && el('q', {}, f.where), el('p', {}, f.problem)))),
+    el('p', { class: 'hint' }, asks.length ? 'Write the answer in the task, then run ' : 'Edit the task if needed, then run ', el('code', {}, `provelane retry ${t.id}`)));
+}
+
+function reviews(t) {
+  const r = last(t);
+  if (!r || !Object.keys(r.checks).length) return null;
+  const yes = CHECKS.filter(n => r.checks[n]?.vote === 'approve'), note = CHECKS.flatMap(n => r.checks[n]?.findings || []).filter(f => f.severity === 'note').length;
+  return fold(`${t.id}/reviews`, `Reviews of version ${r.n}: ${yes.length} of 4 approved${note ? `, ${plural(note, 'note')}` : ''}`, false,
+    el('dl', {}, CHECKS.filter(n => r.checks[n]).map(n => [el('dt', { class: VOTE[r.checks[n].vote] }, cap(n)), el('dd', {}, r.checks[n].summary || 'Reading the change.', points(r.checks[n].findings))]).flat()));
 }
 
 const say = e => ({
-  'task.started': 'Started', 'worktree.ready': `Worktree on ${e.branch}`, 'round.started': `Round ${e.round}`,
-  ready: { approve: 'Task is ready', reject: 'Task is not ready' }[e.vote],
+  'task.started': 'Started', 'worktree.ready': `Worktree on ${e.branch}`, 'round.started': `Version ${e.round}`,
+  ready: { approve: 'Task is clear', reject: 'Task is not clear' }[e.vote],
   'agent.started': e.role?.startsWith('review-') ? null : `${e.role === 'test' ? 'Test writer' : 'Builder'} ${e.resumed ? 'resumed' : 'started a session'}`,
-  handoff: `Context at ${e.pct}%, handing over to a new session`, red: e.ok ? 'New test fails, as it should' : 'New test passes too early',
-  commit: `Commit ${e.sha?.slice(0, 8)}`, tests: e.ok ? 'Test suite passes' : 'Test suite fails',
+  handoff: `Context at ${e.pct}%, so a new session takes over`, red: e.ok ? 'New test fails, as it should' : 'New test passes too early',
+  commit: `Commit ${e.sha?.slice(0, 8)}`, tests: e.ok ? 'Tests pass' : 'Tests fail',
   check: ['approve', 'reject'].includes(e.vote) ? `${cap(e.name || ' ')} ${e.vote === 'approve' ? 'approved' : 'sent it back'}` : null,
-  gate: `Gate ${e.passed ? 'open' : 'closed'}, ${e.approvals} of 4`, delivery: e.url ? 'Pull request opened' : 'Branch ready', ci: `CI: ${e.state}`,
+  gate: e.passed ? 'All four approved' : 'Sent back', delivery: e.url ? 'Pull request opened' : 'Branch ready', ci: `CI: ${e.state}`,
   'task.delivered': 'Delivered', 'task.attention': 'Needs you', 'task.retry': 'Put back in the queue',
 }[e.type]);
 
+function record(t) {
+  const c = t.context, feed = state.activity.filter(e => e.task === t.id && say(e));
+  return feed.length > 0 && fold(`${t.id}/record`, 'Run record', false,
+    c && el('p', {}, `${plural(t.sessions, 'session')}, ${t.resumes} resumed, $${t.cost.toFixed(2)} spent. The last builder used ${c.pct}% of its context. Above ${c.limit}%, a new session takes over.`),
+    el('ol', { class: 'feed' }, feed.map(e => el('li', {}, el('time', { datetime: e.at }, time(e.at)), say(e)))));
+}
+
 function detail(t) {
-  const c = t.context, feed = state.activity.filter(e => e.task === t.id && say(e)).slice(-14).reverse();
-  return el('article', { class: 'sheet' },
-    el('header', {}, el('h2', {}, t.title), el('code', {}, t.branch || t.id)),
-    t.reason && el('p', { class: 'reason' }, `${t.reason} Edit the task, then run: provelane retry ${t.id}`),
-    t.delivery?.url?.startsWith('https://') && el('p', {}, el('a', { href: t.delivery.url, rel: 'noopener' }, 'Open the pull request')),
-    map(t),
-    el('div', { class: 'cols' }, el('div', {}, rounds(t)), el('aside', {},
-      el('section', {}, el('h3', {}, 'Builder context'), c ? [
-        el('p', { class: 'big' }, `${c.pct}%`), el('div', { class: 'meter' }, el('i', { class: c.pct >= c.limit ? 'over' : '', style: { width: `${Math.min(c.pct, 100)}%` } }), el('u', { style: { left: `${c.limit}%` } })),
-        el('p', {}, `Above ${c.limit}%, the next round starts a new session.`),
-        el('p', {}, `${t.sessions} ${t.sessions === 1 ? 'session' : 'sessions'}, ${t.resumes} resumed, $${t.cost.toFixed(2)} spent`)] : el('p', {}, 'No session yet.')),
-      el('section', {}, el('h3', {}, 'Activity'), el('ol', { class: 'feed' }, feed.map(e => el('li', {}, el('time', { datetime: e.at }, time(e.at)), say(e))))))));
+  const [tone, verdict, why] = answer(t), sha = last(t)?.commit?.sha, d = t.delivery;
+  const ci = { pass: 'CI passed', fail: 'CI failed', pending: 'CI is running' }[d?.ci];
+  return el('article', { class: 'proof' },
+    el('header', {}, el('p', { class: 'title' }, t.title), el('h2', { class: tone }, verdict), el('p', { class: 'why' }, why),
+      t.branch && el('p', { class: 'where' }, el('code', {}, t.branch), sha && [' at ', el('code', {}, sha.slice(0, 8))], d?.url?.startsWith('https://') && [' ', el('a', { href: d.url, rel: 'noopener' }, `Pull request #${d.url.split('/').at(-1)}`)], ci && `, ${ci}`)),
+    question(t), promises(t), caught(t),
+    el('div', { class: 'more' }, reviews(t), record(t)));
 }
 
 const RULES = { current: ['pass', 'Up to date'], waiting: ['run', 'Update waits for a merge'], outdated: ['fail', 'Out of date'], missing: ['fail', 'No shared rules'], edited: ['fail', 'Edited locally'], error: ['fail', 'Cannot be read'] };
@@ -189,14 +210,11 @@ function draw() {
   pending = false;
   const all = [...state.tasks.values()];
   const t = state.tasks.get(picked) || all.find(x => x.status === 'running') || all.find(x => x.status === 'attention') || all[0];
-  const focused = document.activeElement?.dataset?.task, open = [...document.querySelectorAll('details')].map(d => d.open), left = document.querySelector('.map')?.scrollLeft;
-  $('queue').replaceChildren(...all.map(x => { const s = stages(x);
-    return el('button', { 'data-task': x.id, 'aria-current': x === t ? 'true' : null, on: () => { picked = x.id; history.replaceState(null, '', '#' + encodeURIComponent(x.id)); draw(); } },
-      el('b', {}, x.title), el('small', { class: x.status }, words(x)), el('span', { class: 'mini' }, Object.values(s).map(c => el('i', { class: c })))); }));
+  const focused = document.activeElement?.dataset?.task;
+  $('queue').replaceChildren(...all.map(x => el('button', { 'data-task': x.id, 'aria-current': x === t ? 'true' : null, on: () => { picked = x.id; history.replaceState(null, '', '#' + encodeURIComponent(x.id)); draw(); } },
+      el('b', {}, x.title), el('small', { class: x.status }, words(x)))));
   $('task').replaceChildren(t ? detail(t) : el('p', { class: 'none' }, 'No tasks yet. Add a Markdown file to .provelane/tasks and start "provelane run".'));
   if (focused) document.querySelector(`[data-task="${CSS.escape(focused)}"]`)?.focus();
-  document.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
-  if (left) document.querySelector('.map').scrollLeft = left;
 }
 const soon = () => { if (!pending) { pending = true; requestAnimationFrame(draw); } };
 

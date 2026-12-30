@@ -34,9 +34,9 @@ export function apply(state, e) {
     case 'agent.finished': if (e.session && (e.role === 'test' || e.role === 'build')) t.session = e.session; break;
     case 'handoff': t.session = null; t.handoffs++; break;
     case 'red': round().red = { ok: e.ok, sha: e.sha }; break;
-    case 'commit': round().commit = { sha: e.sha, files: e.files, added: e.added, removed: e.removed }; t.stage = 'prove'; t.step = null; break;
+    case 'commit': round().commit = { sha: e.sha, files: e.files, added: e.added, removed: e.removed, fix: e.fix }; t.stage = 'prove'; t.step = null; break;
     case 'tests': round().tests = { ok: e.ok, output: e.output }; break;
-    case 'check': round().checks[e.name] = { vote: e.vote, summary: e.summary, findings: e.findings || [] }; break;
+    case 'check': round().checks[e.name] = { vote: e.vote, summary: e.summary, findings: e.findings || [], promises: e.promises || [] }; break;
     case 'gate':
       round().gate = { passed: e.passed, approvals: e.approvals, sha: e.sha };
       if (e.passed) t.stage = 'deliver';

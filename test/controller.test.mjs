@@ -127,6 +127,15 @@ test('github mode pushes the approved commit, opens one pull request and follows
   assert.match(readFileSync(join(top, 'body.md'), 'utf8'), /4 of 4 approvals/);
 });
 
+test('a promise counts as tested only when its test exists', async () => {
+  const { cfg } = repo("if (role === 'test') { save('want.txt', 'yes'); save('test/a.test.mjs', \"test('first')\"); } if (role === 'build') { save('have.txt', 'yes'); save('test/b.test.mjs', \"test('later')\"); }"
+    + "if (role === 'review-behaviour') verdict.promises = [{ says: 'A', quote: 'Details.', file: 'test/a.test.mjs', test: 'first' }, { says: 'B', quote: 'Not in the task', file: 'test/b.test.mjs', test: 'later' }, { says: 'C', quote: '', file: 'test/a.test.mjs', test: 'invented' }];");
+  assert.deepEqual((await go(cfg)).rounds[0].checks.behaviour.promises, [
+    { says: 'A', quote: 'Details.', file: 'test/a.test.mjs', test: 'first', first: true },
+    { says: 'B', quote: '', file: 'test/b.test.mjs', test: 'later', first: false },
+    { says: 'C', quote: '' }]);
+});
+
 test('only one controller runs per repository', async () => {
   const { cfg } = repo(GOOD), first = new Controller(cfg).run();
   await assert.rejects(new Controller(cfg).run(), /already running/);

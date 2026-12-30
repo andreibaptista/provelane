@@ -4,9 +4,9 @@ Proof for code, whether an agent or a person wrote it. Provelane does three thin
 
 - **[Prove a pull request](#prove-a-pull-request).** A GitHub Action runs the new tests with and without the change, and says whether they prove it. It uses no AI and needs no server.
 - **[Learn a project](#learn-a-project).** An agent reads the documents and writes the first tests without seeing the code. Where the two disagree, you get a question.
-- **[Run agents through a line](#run-agents-through-a-line).** Each task goes through isolate, build, prove and deliver, and a dashboard shows the evidence.
+- **[Give agents a queue](#give-agents-a-queue).** Agents build the tasks, a controller checks them, and a dashboard shows what is proven, by which test, and what was caught on the way.
 
-![The dashboard: a task delivered after its first version was sent back by the security reviewer](docs/dashboard.png)
+![A task on the dashboard: it is proven, each promise in it has a test, and the security problem in the first version is shown with the change that fixed it](docs/dashboard.png)
 
 ## Try it
 
@@ -106,7 +106,7 @@ jobs:
       - uses: andreibaptista/provelane/answers@v0.3.0
 ```
 
-## Run agents through a line
+## Give agents a queue
 
 With [Claude Code](https://claude.com/claude-code) installed and signed in:
 
@@ -129,18 +129,28 @@ It should throw a RangeError instead.
 provelane run
 ```
 
-**Early version.** Everything here is covered by tests, but the agents in them are stand-ins. The Claude Code connection has not been through a real project yet, and the pull request comments have only been tested against an imitation of GitHub. Please open an issue if something is off.
+**Early version.** Everything here is covered by tests, but the agents in them are stand-ins. The Claude Code connection has not been through a real project yet, and answering questions in pull request comments has only been tested against an imitation of GitHub. Please open an issue if something is off.
 
 Real agents cost real money: a task needs a readiness check, and each round is a builder session plus up to four reviews. Start with one small task.
 
 ## What happens to a task
 
-1. **Isolate.** The task gets its own branch and git worktree. Your checkout is never touched.
-2. **Build.** First, a read-only agent checks that the task is clear, testable and a single change that fits the code. If a builder would have to guess, the task stops here with a question for you. The builder then writes a test. The controller runs it and requires it to *fail*. Only then does the builder write the code, and any edit it makes to that test in the first round is thrown away.
-3. **Prove.** The controller runs the test suite. If it passes, four reviewers read the change at the same time, each with one question: behaviour, code, security, clarity. They have read-only tools and cannot see each other's answers.
-4. **Deliver.** With four approvals out of four, the exact commit that was reviewed becomes a branch, or a pull request with the evidence in its description. Provelane never merges.
+1. **It gets its own copy.** The task works in its own branch and git worktree. Your checkout is never touched.
+2. **It has to be clear.** A read-only agent checks that the task is clear, testable and a single change that fits the code. If a builder would have to guess, the task stops here with a question for you.
+3. **Its test has to fail first.** The builder writes a test, and the controller runs it and requires it to *fail*. Only then does the builder write the code, and any edit it makes to that test in the first round is thrown away.
+4. **Four reviewers have to agree.** The controller runs the test suite. If it passes, four reviewers read the change at the same time, each with one question: behaviour, code, security, clarity. They have read-only tools and cannot see each other's answers.
+5. **You get the commit that was reviewed.** That exact commit becomes a branch, or a pull request with the evidence in its description. Provelane never merges.
 
 Anything less than four approvals goes back to the builder with the findings. After three rounds, a person is asked.
+
+## What the dashboard shows
+
+Each task opens with the answer: proven, not proven yet, or needs an answer from you. Below it is the evidence.
+
+- **What the task promises.** The behaviour reviewer lists each promise with a quote from the task and the test that checks it. The controller looks up the quote and the test, and a promise whose test does not exist is shown as not tested. It also says whether the test was written before the code.
+- **What was caught.** Every problem that stopped a version, with the change that fixed it.
+
+The reviews, the sessions and the full record of the run are one click further down.
 
 ## Shared rules across repositories
 
