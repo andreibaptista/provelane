@@ -1,0 +1,15 @@
+name: try
+on: { push: { branches: [try-release] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8123' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: nohup node .github/fake/api.mjs > /tmp/api.log 2>&1 &
+      - id: p
+        uses: ./
+        with: { base: origin/main, test: node --test test/subset.test.mjs, anthropic-key: stand-in }
+      - run: cat /tmp/api.log; test "${{ steps.p.outputs.verdict }}" = unproved
