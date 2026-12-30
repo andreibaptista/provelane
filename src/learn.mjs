@@ -9,6 +9,7 @@ import { isCode, isDoc, isManifest, isTest, sensitive } from './files.mjs';
 import { addWorktree, discard, git, head } from './git.mjs';
 import { takeLock } from './log.mjs';
 import { plan, tryAll } from './mutate.mjs';
+import { checkContainer, command } from './container.mjs';
 import { must, run, tail } from './proc.mjs';
 import * as prompts from './prompts.mjs';
 
@@ -41,6 +42,7 @@ function snippet(cwd, code) {
 }
 
 export async function learn(cfg, { say = () => {}, more = false } = {}) {
+  await checkContainer(cfg);
   const release = takeLock(cfg.state), cwd = join(cfg.worktrees, 'first-tests'), blind = mkdtempSync(join(tmpdir(), 'provelane-blind-'));
   let cost = 0;
   const agent = async (role, prompt, schema, { session, where = cwd, task = 'learn', round = 1 } = {}) => {
@@ -76,8 +78,8 @@ export async function learn(cfg, { say = () => {}, more = false } = {}) {
     if (!study.items.length) throw new Error('The documents make no promise that a test could check.');
     // The suggestion came from an agent that read untrusted text, so a person has to choose the command.
     if (!cfg.testChosen) { result.needsCommand = true; return save(); }
-    if (cfg.setup) await must(cfg.setup, [], { cwd, shell: true, minutes: cfg.testMinutes });
-    const suite = async () => { const r = await run(cfg.test, [], { cwd, shell: true, minutes: cfg.testMinutes }); return { ok: r.code === 0, output: tail(r.out + r.err) }; };
+    if (cfg.setup) { const r = await command(cfg, cfg.setup, cwd, { setup: true }); if (r.code !== 0) throw new Error(`The setup command failed: ${tail(r.err || r.out, 600)}`); }
+    const suite = async () => { const r = await command(cfg, cfg.test, cwd); return { ok: r.code === 0, output: tail(r.out + r.err) }; };
     if (result.hadTests && !(await suite()).ok) throw new Error(`The existing tests fail with "${cfg.test}". Fix that first.`);
 
     // The writer's folder has the documents, the manifests and the existing tests. The code is not in it.

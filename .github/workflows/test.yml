@@ -9,4 +9,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '${{ matrix.node }}' }
+      - run: docker pull -q node:22-alpine
       - run: npm test
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t agents container
+      - run: docker run --rm --user 1234:1234 -e HOME=/tmp agents sh -c 'claude --version && git --version'

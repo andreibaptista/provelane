@@ -32,7 +32,7 @@ export function run(cmd, args, { cwd, input = '', env, minutes = 10, shell = fal
 
 export async function must(cmd, args, opts) {
   const r = await run(cmd, args, opts);
-  if (r.code !== 0) throw new Error(`${cmd} ${args.slice(0, 3).join(' ')} failed: ${(r.err || r.out).trim().slice(-600)}`);
+  if (r.code !== 0) throw new Error(`${cmd} ${args.filter((a, i) => a !== '-c' && args[i - 1] !== '-c').slice(0, 3).join(' ')} failed: ${(r.err || r.out).trim().slice(-600)}`);
   return r.out.trim();
 }
 

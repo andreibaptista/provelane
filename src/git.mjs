@@ -6,7 +6,8 @@ import { must, run } from './proc.mjs';
 let queue = Promise.resolve();
 const inTurn = fn => (queue = queue.then(fn, fn));
 
-export const git = (cwd, ...args) => must('git', args, { cwd });
+// An agent can leave a repository of its own inside its folder. Git would enter it and obey its settings.
+export const git = (cwd, ...args) => must('git', ['-c', 'diff.ignoreSubmodules=all', '-c', 'core.fsmonitor=false', ...args], { cwd });
 
 export const addWorktree = (root, path, branch, base, resuming) => inTurn(async () => {
   const known = (await run('git', ['rev-parse', '--verify', '-q', `refs/heads/${branch}`], { cwd: root })).code === 0;
@@ -21,8 +22,18 @@ export const addWorktree = (root, path, branch, base, resuming) => inTurn(async 
 export const head = cwd => git(cwd, 'rev-parse', 'HEAD');
 export const discard = async cwd => { await git(cwd, 'reset', '--hard', '-q'); await git(cwd, 'clean', '-fdq'); };
 
+const links = async cwd => (await git(cwd, 'ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 ')).map(l => l.slice(l.indexOf('\t') + 1));
+
+// "git add" would run the filters of a repository inside this one, so those folders are never entered.
+export async function addAll(cwd) {
+  const known = await links(cwd);
+  await git(cwd, 'add', '-A', '--', '.', ...known.map(f => `:(exclude,top,literal)${f}`));
+  const fresh = (await links(cwd)).filter(f => !known.includes(f));
+  if (fresh.length) { await git(cwd, 'reset', '-q', '--', ...fresh); throw new Error(`The agent left a git repository inside the project: ${fresh.join(', ')}`); }
+}
+
 export async function commitAll(cwd, message) {
-  await git(cwd, 'add', '-A');
+  await addAll(cwd);
   if (!(await git(cwd, 'status', '--porcelain'))) return null;
   await git(cwd, 'commit', '-q', '--no-verify', '-m', message);
   return head(cwd);

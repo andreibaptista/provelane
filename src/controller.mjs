@@ -1,11 +1,12 @@
 import { ask, readVerdict } from './agent.mjs';
 import { tasks as readTasks } from './config.mjs';
+import { checkContainer, command } from './container.mjs';
 import { deliver, watchCi } from './deliver.mjs';
 import { isTest } from './files.mjs';
 import { apply, CHECKS, fold } from './fold.mjs';
-import { addWorktree, changed, commitAll, discard, git, head, size } from './git.mjs';
+import { addAll, addWorktree, changed, commitAll, discard, git, head, size } from './git.mjs';
 import { Log, takeLock } from './log.mjs';
-import { killAll, run, tail } from './proc.mjs';
+import { killAll, tail } from './proc.mjs';
 import * as prompts from './prompts.mjs';
 
 // Thrown when only a person can move the task on.
@@ -22,6 +23,7 @@ export class Controller {
   emit(type, data) { return apply(this.state, this.log.append(type, data)); }
 
   async run() {
+    await checkContainer(this.cfg);
     const release = takeLock(this.cfg.state);
     try {
       this.emit('controller.started', { pid: process.pid });
@@ -79,7 +81,7 @@ export class Controller {
   }
 
   async command(cmd, cwd, failure) {
-    const r = await run(cmd, [], { cwd, shell: true, minutes: this.cfg.testMinutes });
+    const r = await command(this.cfg, cmd, cwd, { setup: cmd === this.cfg.setup });
     if (failure && r.code !== 0) throw new Attention(`${failure}: ${tail(r.err || r.out, 400)}`);
     return r;
   }
@@ -125,7 +127,7 @@ export class Controller {
     await git(cwd, 'reset', '--hard', '-q', t.base);
     for (let attempt = 1; ; attempt++) {
       await this.agent('test', task, t, attempt === 1 ? prompts.writeTests(task, this.cfg) : prompts.testsPassed(this.cfg), cwd);
-      await git(cwd, 'add', '-A');
+      await addAll(cwd);
       const wrote = !!(await git(cwd, 'status', '--porcelain'));
       const failed = wrote && (await this.command(this.cfg.test, cwd)).code !== 0;
       if (failed) { this.emit('red', { task: task.id, round: 1, ok: true, sha: await commitAll(cwd, `Failing test: ${task.title}`) }); return; }

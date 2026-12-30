@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { readContainer } from './container.mjs';
 
 export const defaults = {
   base: 'main',             // branch every task starts from
@@ -17,6 +18,8 @@ export const defaults = {
   contextLimit: 65,         // percent of the context window that ends a builder session
   contextWindow: 200000,    // used until the agent reports its real window
   mutants: 8,               // lines broken on purpose, to see if the tests notice
+  container: null,          // image to run agents, setup and tests in, or { image, engine, testNetwork, env, args }
+  only: '',                 // runs some test files, with {files} where they go; common tools need no setting
   coverage: '',             // LCOV file the test command writes, used by "provelane prove"
   sensitive: [],            // extra path prefixes that "provelane prove" flags
   agentMinutes: 30,
@@ -36,6 +39,7 @@ export function load(root, { optional = false, test = '' } = {}) {
   if (!['branch', 'github'].includes(cfg.deliver)) throw new Error('config.json: "deliver" must be "branch" or "github".');
   if (!cfg.test) throw new Error('config.json: "test" is required. Without it nothing can be proved.');
   const key = createHash('sha256').update(root).digest('hex').slice(0, 8);
+  cfg.container = readContainer(cfg.container);
   return { ...cfg, testChosen: !!user.test, root, name: basename(root), dir, state: join(dir, 'state'),
     worktrees: process.env.PROVELANE_WORKTREES || join(homedir(), '.provelane', 'worktrees', `${basename(root)}-${key}`) };
 }

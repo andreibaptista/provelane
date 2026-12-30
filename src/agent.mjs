@@ -1,4 +1,5 @@
-import { run, tail } from './proc.mjs';
+import { runAgent } from './container.mjs';
+import { tail } from './proc.mjs';
 
 export const VERDICT = {
   type: 'object', required: ['approve', 'summary', 'findings'], additionalProperties: false,
@@ -55,7 +56,7 @@ export async function ask(cfg, { role, task, round, prompt, session, cwd, onCont
     }
   };
   const opts = { cwd, input: prompt, env, minutes: cfg.agentMinutes, onLine };
-  const r = cfg.agent === 'claude' ? await run('claude', claudeArgs(cfg, { role, session, schema }), opts) : await run(cfg.agent, [], { ...opts, shell: true });
+  const r = await runAgent(cfg, { readOnly: readOnly(role) }, cfg.agent === 'claude' && 'claude', claudeArgs(cfg, { role, session, schema }), opts);
   const ok = r.code === 0 && !!result && !result.is_error;
   return { ok, session: id, used, window, cost: result?.total_cost_usd || 0, text: result?.result || '', structured: result?.structured_output,
     error: ok ? null : r.timedOut ? `No answer after ${cfg.agentMinutes} minutes.` : tail(String(result?.result || r.err || 'The agent stopped without a result.'), 400) };
