@@ -3,7 +3,7 @@ import { apply, CHECKS, empty } from '/fold.mjs';
 const $ = id => document.getElementById(id);
 // Everything on this page was written by agents, so text is only ever set as text.
 function el(tag, attrs = {}, ...kids) {
-  const n = document.createElement(tag);
+  const n = ['svg', 'path', 'circle', 'text'].includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (k === 'on') n.addEventListener('click', v); else if (k === 'style') Object.assign(n.style, v); else if (v != null && v !== false) n.setAttribute(k, v);
   n.append(...kids.flat().filter(k => k != null && k !== false));
   return n;
@@ -12,7 +12,7 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 const time = at => new Date(at).toLocaleTimeString([], { hour12: false });
 const VOTE = { approve: 'pass', reject: 'fail', error: 'fail', running: 'run', skipped: 'skip' };
 
-let state = empty(), picked = decodeURIComponent(location.hash.slice(1)), pending = false, rules = null, learned = null, hasRules = false, hasLearned = false, view = 'tasks';
+let state = empty(), picked = decodeURIComponent(location.hash.slice(1)), pending = false, rules = null, learned = null, hasRules = false, hasLearned = false, view = 'tasks', drawn = null;
 
 const last = t => t.rounds.at(-1);
 function words(t) {
@@ -48,6 +48,54 @@ function answer(t) {
   }
   if (t.status === 'queued') return ['', 'Waiting', 'This task has not started.'];
   return ['run', 'Not proven yet', `${words(t)}.`];
+}
+
+// One lane for each version. A lane ends where a check stopped it, and the way back carries the reason.
+const STOPS = [['clear', 'Task is clear', 46], ['red', 'Test fails first', 156], ['written', 'Code written', 268], ['tests', 'Tests pass', 376],
+  ['behaviour', 'Behaviour', 488], ['code', 'Code', 582], ['security', 'Security', 676], ['clarity', 'Clarity', 770], ['delivered', 'Delivered', 872]];
+const X = Object.fromEntries(STOPS.map(([k, , x]) => [k, x]));
+const short = s => (s.length > 88 ? `${s.slice(0, 87).trimEnd()}…` : s);
+
+function lanes(t) {
+  const out = [], TOP = 74, GAP = 104, many = Math.max(t.rounds.length, 1), now = t.status === 'running', height = TOP + (many - 1) * GAP + 46;
+  const line = (d, c) => out.push(el('path', { d, class: `lane ${c}` }));
+  const text = (x, y, words, c = '', anchor = 'middle') => out.push(el('text', { x, y, class: c, 'text-anchor': anchor }, words));
+  const stop = (x, y, c) => {
+    out.push(el('circle', { cx: x, cy: y, r: 10, class: `stop ${c}` }));
+    if (c === 'pass') out.push(el('path', { class: 'mark', d: `M${x - 4.5} ${y}l3.2 3.2 5.8-6.4` }));
+    if (c === 'fail') out.push(el('path', { class: 'mark', d: `M${x - 3.4} ${y - 3.4}l6.8 6.8m0-6.8l-6.8 6.8` }));
+  };
+  STOPS.forEach(([, label, x]) => text(x, 40, label));
+  text((X.behaviour + X.clarity) / 2, 14, 'four separate reviewers', 'soft');
+  line(`M${X.behaviour - 40} 20H${X.clarity + 40}`, 'thin');
+
+  for (let i = 0; i < many; i++) {
+    const r = t.rounds[i], y = TOP + i * GAP, end = i === many - 1, seen = {};
+    if (i === 0) {
+      seen.clear = VOTE[t.ready?.vote] || (r ? 'pass' : '');
+      seen.red = r?.red ? (r.red.ok ? 'pass' : 'fail') : r?.commit ? 'skip' : now && t.step === 'test' ? 'run' : '';
+    }
+    seen.written = r?.commit ? 'pass' : now && end && t.step === 'build' ? 'run' : '';
+    seen.tests = r?.tests ? (r.tests.ok ? 'pass' : 'fail') : now && end && r?.commit ? 'run' : '';
+    for (const n of CHECKS) seen[n] = r?.tests?.ok ? VOTE[r.checks[n]?.vote] || '' : '';
+    seen.delivered = r?.gate?.passed ? (t.status === 'delivered' ? 'pass' : now ? 'run' : 'fail') : '';
+    const keys = STOPS.map(([k]) => k).filter(k => k in seen), bad = keys.filter(k => seen[k] === 'fail');
+    const reached = keys.filter(k => ['pass', 'fail', 'run'].includes(seen[k])).at(-1), next = t.rounds[i + 1];
+    const shown = end ? keys : keys.slice(0, keys.indexOf(reached) + 1);
+    line(`M${X[keys[0]]} ${y}H${X[shown.at(-1)]}`, '');
+    if (reached) line(`M${X[keys[0]]} ${y}H${X[reached]}`, 'pass');
+    if (next) {
+      const back = y + 40, left = X.written - 44;
+      line(`M${Math.max(...(bad.length ? bad : [reached || 'written']).map(k => X[k]))} ${y}V${back - 12}q0 12 -12 12H${left + 12}q-12 0 -12 12V${y + GAP - 12}q0 12 12 12H${X.written}`, 'back');
+      bad.slice(0, -1).forEach(k => line(`M${X[k]} ${y}V${back}`, 'back'));
+      const why = r.tests && !r.tests.ok ? 'The tests failed.' : CHECKS.map(n => r.checks[n]).find(c => c?.vote === 'reject')?.summary || '';
+      text(left + 16, back + 20, short(`Sent back: ${why}`), 'why', 'start');
+    }
+    shown.forEach(k => { if (seen[k] !== 'skip') stop(X[k], y, seen[k]); });
+    if (r) text(i ? X.written - 60 : X.written, i ? y + 5 : y + 28, `Version ${r.n}`, 'soft', i ? 'end' : 'middle');
+  }
+  const said = t.rounds.map((r, i) => `Version ${r.n} ${t.rounds[i + 1] ? 'was sent back' : r.gate?.passed ? 'passed every check' : 'is not finished'}.`).join(' ');
+  return el('div', { class: 'lanes' }, el('svg', { viewBox: `0 0 920 ${height}`, role: 'img', 'aria-label': said || answer(t)[2] }, out));
 }
 
 function promises(t) {
@@ -122,7 +170,7 @@ function detail(t) {
   return el('article', { class: 'proof' },
     el('header', {}, el('p', { class: 'title' }, t.title), el('h2', { class: tone }, verdict), el('p', { class: 'why' }, why),
       t.branch && el('p', { class: 'where' }, el('code', {}, t.branch), sha && [' at ', el('code', {}, sha.slice(0, 8))], d?.url?.startsWith('https://') && [' ', el('a', { href: d.url, rel: 'noopener' }, `Pull request #${d.url.split('/').at(-1)}`)], ci && `, ${ci}`)),
-    question(t), promises(t), caught(t),
+    lanes(t), question(t), promises(t), caught(t),
     el('div', { class: 'more' }, reviews(t), record(t)));
 }
 
@@ -210,10 +258,12 @@ function draw() {
   pending = false;
   const all = [...state.tasks.values()];
   const t = state.tasks.get(picked) || all.find(x => x.status === 'running') || all.find(x => x.status === 'attention') || all[0];
-  const focused = document.activeElement?.dataset?.task;
+  const focused = document.activeElement?.dataset?.task, left = document.querySelector('.lanes')?.scrollLeft, same = t && drawn === t.id;
   $('queue').replaceChildren(...all.map(x => el('button', { 'data-task': x.id, 'aria-current': x === t ? 'true' : null, on: () => { picked = x.id; history.replaceState(null, '', '#' + encodeURIComponent(x.id)); draw(); } },
       el('b', {}, x.title), el('small', { class: x.status }, words(x)))));
   $('task').replaceChildren(t ? detail(t) : el('p', { class: 'none' }, 'No tasks yet. Add a Markdown file to .provelane/tasks and start "provelane run".'));
+  if (same && left) document.querySelector('.lanes').scrollLeft = left;
+  drawn = t?.id;
   if (focused) document.querySelector(`[data-task="${CSS.escape(focused)}"]`)?.focus();
 }
 const soon = () => { if (!pending) { pending = true; requestAnimationFrame(draw); } };

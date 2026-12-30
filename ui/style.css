@@ -19,6 +19,11 @@ code,.sha{font-family:var(--mono);font-size:.87rem}
 h3{font-size:1rem;font-weight:650;margin-bottom:.6rem}
 .proof{max-width:62rem;padding:.2rem 0 1rem}.proof header{display:block;padding:0 0 1.6rem}.title{font-weight:600}.proof h2{font-size:clamp(2.1rem,5vw,3rem);line-height:1.1;letter-spacing:-.035em;margin:.35rem 0 .5rem}.why{font-size:1.1rem}.where{margin-top:.5rem;color:var(--soft)}a{color:var(--run)}
 .pass{color:var(--pass)}.fail{color:var(--fail)}.run{color:var(--run)}.wait{color:var(--wait)}.skip{color:var(--soft)}
+@media(prefers-reduced-motion:no-preference){.lanes .stop.run{animation:wait 1.4s ease-in-out infinite}@keyframes wait{50%{stroke-opacity:.35}}}
+.lanes{overflow-x:auto;border-top:1px solid var(--line);padding:1.4rem 0 1.2rem}.lanes svg{display:block;width:100%;min-width:740px;height:auto}
+.lanes text{fill:var(--ink);font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif}.lanes .soft{fill:var(--soft);font-weight:400}.lanes .why{fill:var(--fail);font-weight:500}
+.lane{fill:none;stroke:var(--line);stroke-width:3}.lane.pass{stroke:var(--pass)}.lane.back{stroke:var(--fail);stroke-width:2;stroke-dasharray:5 5}.lane.thin{stroke:var(--rail);stroke-width:1}
+.stop{fill:var(--bg);stroke:var(--rail);stroke-width:3}.stop.pass{fill:var(--pass);stroke:var(--pass)}.stop.fail{fill:var(--fail);stroke:var(--fail)}.stop.run{stroke:var(--run)}.mark{fill:none;stroke:var(--bg);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .part{border-top:1px solid var(--line);padding:1.3rem 0 1.7rem}.part>h3{font-size:1.1rem}.part>.hint{margin:0}
 .claims li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.3rem 2.4rem;padding:.85rem 0;color:var(--ink)}.claims li+li{border-top:1px solid var(--line)}.claims b{display:block;font-weight:600}.claims q{color:var(--soft)}.claims span,.claims code,.claims small{display:block;overflow-wrap:anywhere}.claims code{margin-top:.35rem}.claims small{color:var(--soft);font-size:.87rem}.claims .pass div+div b{color:var(--pass)}.claims .wait div+div b{color:var(--wait)}
 .caught>li+li{margin-top:1.8rem}.who{color:var(--fail);font-weight:600}.what{font-size:1.1rem;font-weight:600;margin:.1rem 0 .3rem}.proof ul li{overflow-wrap:anywhere}.proof li.note{color:var(--soft)}.fixed{margin-top:.8rem}.fixed>p{font-weight:600}

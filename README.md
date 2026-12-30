@@ -6,7 +6,7 @@ Proof for code, whether an agent or a person wrote it. Provelane does three thin
 - **[Learn a project](#learn-a-project).** An agent reads the documents and writes the first tests without seeing the code. Where the two disagree, you get a question.
 - **[Give agents a queue](#give-agents-a-queue).** Agents build the tasks, a controller checks them, and a dashboard shows what is proven, by which test, and what was caught on the way.
 
-![A task on the dashboard: it is proven, each promise in it has a test, and the security problem in the first version is shown with the change that fixed it](docs/dashboard.png)
+![A task on the dashboard: it is proven, a diagram shows how security sent the first version back and the second one passed, and each promise has a test](docs/dashboard.png)
 
 ## Try it
 
@@ -147,6 +147,7 @@ Anything less than four approvals goes back to the builder with the findings. Af
 
 Each task opens with the answer: proven, not proven yet, or needs an answer from you. Below it is the evidence.
 
+- **The way there.** One lane for each version. A lane ends at the check that stopped it, and the line back to the next version says why.
 - **What the task promises.** The behaviour reviewer lists each promise with a quote from the task and the test that checks it. The controller looks up the quote and the test, and a promise whose test does not exist is shown as not tested. It also says whether the test was written before the code.
 - **What was caught.** Every problem that stopped a version, with the change that fixed it.
 
