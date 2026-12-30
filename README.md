@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: andreibaptista/provelane@main
+      - uses: andreibaptista/provelane@v0.3.0
         with:
           setup: npm ci
           test: npm test
@@ -103,7 +103,7 @@ jobs:
     if: github.event.issue.pull_request && contains(github.event.comment.body, '/provelane ')
     runs-on: ubuntu-latest
     steps:
-      - uses: andreibaptista/provelane/answers@main
+      - uses: andreibaptista/provelane/answers@v0.3.0
 ```
 
 ## Run agents through a line
