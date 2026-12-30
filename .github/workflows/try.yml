@@ -11,5 +11,5 @@ jobs:
       - run: nohup node .github/fake/api.mjs > /tmp/api.log 2>&1 &
       - id: p
         uses: ./
-        with: { base: origin/main, test: node --test test/subset.test.mjs, anthropic-key: stand-in }
+        with: { base: origin/main, test: "node --test test/subset.test.mjs test/h*.test.mjs", anthropic-key: stand-in }
       - run: cat /tmp/api.log; test "${{ steps.p.outputs.verdict }}" = unproved
