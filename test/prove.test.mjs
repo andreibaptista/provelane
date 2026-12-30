@@ -34,6 +34,12 @@ test('a tested fix is proved, and nothing is left behind', async () => {
   assert.match(markdown(r), /New tests, old code \| fail \| as expected/);
 });
 
+test('a missing base is reported, not a crash', async () => {
+  const r = await check(change({ 'src/max.mjs': FIX }), { base: 'f'.repeat(40) });
+  assert.equal(r.verdict, 'unknown');
+  assert.match(markdown(r), /fetch-depth: 0/);
+});
+
 test('code without a test is not proved', async () => {
   assert.match((await check(change({ 'src/max.mjs': FIX }))).reason, /no new or changed test/);
 });

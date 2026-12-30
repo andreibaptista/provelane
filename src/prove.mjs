@@ -35,7 +35,13 @@ const ranges = lines => lines.reduce((r, n) => { const last = r.at(-1); if (last
 export async function prove(opts, report = () => {}) {
   const { root, test, setup = '', coverage = '', sensitivePaths = [], mutants = 6, minutes = 10 } = opts;
   const head = await git(root, 'rev-parse', '--verify', `${opts.head || 'HEAD'}^{commit}`);
-  const base = await git(root, 'merge-base', opts.base, head);
+  const common = await run('git', ['merge-base', opts.base, head], { cwd: root });
+  if (common.code !== 0) {
+    // A rewritten branch, a first push or a shallow clone has no earlier commit to compare with.
+    return { head, base: null, files: 0, code: 0, tests: [], removedTests: [], sensitive: [], steps: {}, mutants: [], neverRun: null, verdict: 'unknown',
+      reason: `The commit to compare with (${opts.base}) is not in this clone. If the history was not rewritten, check out with "fetch-depth: 0".` };
+  }
+  const base = common.out.trim();
   const status = (await git(root, 'diff', '--name-status', '--no-renames', '-z', base, head)).split('\0');
   const files = [];
   for (let i = 0; i + 1 < status.length; i += 2) files.push({ kind: status[i], file: status[i + 1] });
