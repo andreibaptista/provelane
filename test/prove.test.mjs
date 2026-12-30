@@ -40,6 +40,15 @@ test('a missing base is reported, not a crash', async () => {
   assert.match(markdown(r), /fetch-depth: 0/);
 });
 
+test('on a slow suite only the changed tests run again, with the same answer', async () => {
+  const files = { 'src/max.mjs': FIX, 'test/max.test.mjs': TESTED }, slow = await check(change(files)), fast = await check(change(files), { shortAfter: 0 });
+  assert.deepEqual([fast.verdict, fast.mutants, fast.runs.full], [slow.verdict, slow.mutants, 2]);
+  assert.ok(slow.runs.full > 2 && fast.runs.short > 2);
+  // The changed test does not look at the line, an old one does. The whole suite still gets the last word.
+  const other = await check(change({ 'src/max.mjs': FIX, 'test/new.test.mjs': TESTED.replace("test('first', () => assert.equal(max(2, 1), 2));\n", '') }), { shortAfter: 0 });
+  assert.equal(other.verdict, 'proved');
+});
+
 test('code without a test is not proved', async () => {
   assert.match((await check(change({ 'src/max.mjs': FIX }))).reason, /no new or changed test/);
 });

@@ -5,7 +5,7 @@ import { MARK } from './prove.mjs';
 export function client({ repo, token, api = 'https://api.github.com' }) {
   return async (method, path, data) => {
     const r = await fetch(`${api}/repos/${repo}/${path}`, { method, body: data && JSON.stringify(data),
-      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'provelane' } });
+      headers: { ...(token && { authorization: `Bearer ${token}` }), accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'provelane' } });
     if (r.status === 404 && method === 'GET') return null;
     if (!r.ok) throw new Error(`GitHub answered ${r.status} to ${method} ${path}`);
     return r.json();
