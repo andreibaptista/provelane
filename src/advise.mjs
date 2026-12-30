@@ -90,8 +90,6 @@ export async function lookUp(root, r, issues, items) {
   return rows;
 }
 
-const pattern = f => `${dirname(f)}|${f.match(/^.*?([._-](?:test|spec)s?)?(\.[a-z]+)$/i)?.slice(1).join('') || extname(f)}`;
-
 // Has no key. A suggestion is only worth showing if it was run: green with the change, red without it.
 export async function tryOut(opts, r, candidates, report = () => {}) {
   const gaps = (r.gaps || []).slice(0, MAX_GAPS), kept = [];
@@ -99,7 +97,6 @@ export async function tryOut(opts, r, candidates, report = () => {}) {
   if (!queue.some(q => q.length)) return kept;
   await withTrees(opts, r.base, r.head, async ({ after, before, suite, prepare }) => {
     if (await prepare(after)) return;
-    const existing = (await git(after, 'ls-files', '-z')).split('\0').filter(isTest), folders = new Set(existing.map(pattern));
     const manifests = (await git(after, 'diff', '--name-only', '--no-renames', '--diff-filter=d', '-z', r.base, r.head)).split('\0').filter(isManifest);
     if (manifests.length) await git(before, 'checkout', r.head, '--', ...manifests);
     const old = gaps.some(g => g.kind !== 'line') && !(await prepare(before)), only = narrow(opts.test, after, opts.only);
@@ -108,21 +105,20 @@ export async function tryOut(opts, r, candidates, report = () => {}) {
       report(`Trying a suggested test: ${file}`);
       if (!/^[\w@][\w@./-]*$/.test(file) || file.split('/').some(p => ['..', '.git', '.github', 'node_modules'].includes(p)) || !isTest(file) || content.length > 20e3) continue;
       if (lstatSync(join(after, file), { throwIfNoEntry: false }) || kept.some(k => k.file === file)) continue;
-      // The short command runs any file it is given. Only a place where the project has tests is sure to run later.
-      const short = folders.has(pattern(file)) ? only?.([file]) : null;
       const put = cwd => { mkdirSync(dirname(join(cwd, file)), { recursive: true }); writeFileSync(join(cwd, file), content); };
       put(after);
       try {
-        if (!(await suite(after, short)).ok) continue;
+        if (!(await suite(after, only?.([file]))).ok) continue;
+        // It has to fail in the whole suite. That also shows that the project's own command will find the file.
         let red;
         if (g.kind === 'line') {
           const path = join(after, g.file), original = readFileSync(path, 'utf8'), lines = original.split('\n');
           lines[g.line - 1] = lines[g.line - 1].replace(g.before, () => g.after);
           writeFileSync(path, lines.join('\n'));
-          try { red = !(await suite(after, short)).ok; } finally { writeFileSync(path, original); }
+          try { red = !(await suite(after)).ok; } finally { writeFileSync(path, original); }
         } else if (old) {
           put(before);
-          try { red = !(await suite(before, short)).ok; } finally { rmSync(join(before, file)); }
+          try { red = !(await suite(before)).ok; } finally { rmSync(join(before, file)); }
         }
         if (red) { kept.push({ gap: i + 1, file, content, shows: c.shows }); break; }
       } finally { if (existsSync(join(after, file))) rmSync(join(after, file)); }

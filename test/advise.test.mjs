@@ -33,6 +33,8 @@ test('a suggested test is kept only if it passes with the change and fails witho
   const useless = { ...RIGHT, file: 'test/a.test.mjs', content: "import test from 'node:test';\ntest('x', () => {});\n" }, wrong = { ...RIGHT, file: 'test/b.test.mjs', content: RIGHT.content.replace('2, 2))', '2, 9))').replace('max(1, 2), 2', 'max(1, 2), 9') };
   assert.deepEqual(await tryOut(options(dir), r, [useless, wrong].map(c => ({ gap: 1, ...c }))), []);
   assert.deepEqual((await tryOut(options(dir), r, [useless, RIGHT].map(c => ({ gap: 1, ...c })))).map(k => k.file), [RIGHT.file]);
+  // The project's command would never run this one, however good it is.
+  assert.deepEqual(await tryOut({ ...options(dir), test: 'node --test test/m*.test.mjs' }, r, [{ gap: 1, ...RIGHT }]), []);
   assert.equal(git(dir, 'status', '--porcelain'), '');
 });
 
