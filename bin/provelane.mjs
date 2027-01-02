@@ -11,6 +11,7 @@ import { answerOnGitHub, client, comment } from '../src/github.mjs';
 import { collect, page, table as historyTable } from '../src/history.mjs';
 import { learn, report } from '../src/learn.mjs';
 import { controllerAlive, Log } from '../src/log.mjs';
+import { lookback, page as lookbackPage, table as lookbackTable } from '../src/lookback.mjs';
 import { markdown, prove } from '../src/prove.mjs';
 import { initRules, loadRules, rulesDir, statusAll, sync } from '../src/rules.mjs';
 import { serve } from '../src/server.mjs';
@@ -23,6 +24,8 @@ const HELP = `provelane: coding agents that have to prove their work
                             --test and --setup correct a wrong guess, --ai adds the optional Claude key
   provelane history [repo]  how much of what was merged had been proved, by month
                             name several as owner/repo, --days <n> (90), --out <file.html> for a page
+  provelane lookback        run the proof on changes that were already merged here; uses no AI
+                            --last <n> (10), --test, --setup, --out <file.html> for a page
   provelane init            create .provelane/ in this repository
   provelane run             work through .provelane/tasks and open the dashboard
   provelane run --once      the same without the dashboard; exits when the queue is empty
@@ -179,8 +182,20 @@ async function historyCommand() {
   if (value('--out')) { writeFileSync(value('--out'), page(rows, { since })); say(`Page: ${value('--out')}`); }
 }
 
+async function lookbackCommand() {
+  const dir = root(), found = detect(dir) || {}, opts = proofOptions(), last = Number(value('--last') || 10);
+  if (!Number.isInteger(last) || last < 1) throw new Error('--last must be a whole number above zero.');
+  // A command given by hand or in the settings wins over the one that was detected.
+  const test = value('--test') || env('TEST') || (opts.test === 'npm test' && found.test) || opts.test, setup = opts.setup || found.setup || '';
+  say(`Tests: ${test}${setup ? `\nSetup: ${setup}` : ''}\nThis runs the code of this repository's past commits on this machine.\n`);
+  const rows = await lookback({ ...opts, test, setup, mutants: env('MUTANTS') === '' ? 3 : opts.mutants, last }, say);
+  console.log(flag('--json') ? JSON.stringify(rows, null, 2) : lookbackTable(rows));
+  if (value('--out')) { writeFileSync(value('--out'), lookbackPage(rows, { name: basename(dir) })); say(`Page: ${value('--out')}`); }
+}
+
 const commands = {
   setup: setupCommand,
+  lookback: lookbackCommand,
   history: historyCommand,
   init() { console.log(`Created ${init(root())}\nNext: set "test" in config.json, then add a task such as tasks/01-first-task.md.`); },
   run: () => run(load(root())),

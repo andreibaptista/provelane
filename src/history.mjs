@@ -56,16 +56,11 @@ export function table(rows) {
     ...byMonth(r.rows).filter(m => m.merged).map(m => `  ${m.month}  ${share(m).padStart(4)}  ${'█'.repeat(Math.round(m.percent / 5)).padEnd(20, '░')}  ${m.proved} of ${m.merged}`)]).join('\n');
 }
 
-const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const WHY = { unproved: 'Not proved', unknown: 'Could not be checked', outdated: 'Changed after the last proof', none: 'No proof was run' };
 const month = m => new Date(`${m}-15T00:00:00Z`).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-// One file that opens anywhere, with nothing loaded from the network.
-export function page(rows, { since, now = new Date(), server = 'https://github.com' }) {
-  const all = summary(rows), open = rows.filter(r => WHY[r.verdict]).reverse(), day = d => d.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const line = (name, s) => `<tr><th scope="row">${esc(name)}</th><td class="bar"><span aria-hidden="true"><i style="width:${s.percent || 0}%"></i></span></td><td class="n"><b>${share(s)}</b></td><td class="n">${s.proved}</td><td class="n">${s.unproved}</td><td class="n">${s.unknown + s.outdated + s.none}</td></tr>`;
-  const lines = (title, first, list) => `<section><h2>${title}</h2><div class="scroll"><table><thead><tr><th scope="col">${first}</th><th scope="col" colspan="2">Share proved</th><th scope="col" class="n">Proved</th><th scope="col" class="n">Not proved</th><th scope="col" class="n">Not checked</th></tr></thead><tbody>${list.map(([n, s]) => line(n, s)).join('')}</tbody></table></div></section>`;
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What shipped with proof</title><style>
+export const STYLE = `
 :root{color-scheme:light dark;--bg:#e9eeec;--ink:#10211d;--soft:#566762;--line:#cdd8d4;--rail:#cdd8d4;--pass:#0a7a55;--link:#1f5fd6}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1513;--ink:#e6efec;--soft:#94a8a2;--line:#263630;--rail:#263630;--pass:#3ecf9a;--link:#7fabff}}
 *{box-sizing:border-box}body{margin:0 auto;max-width:62rem;padding:2rem 1.5rem 3rem;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -73,7 +68,14 @@ h1{font-size:1rem;margin:0}.big{font-size:clamp(3rem,10vw,5rem);font-weight:700;
 section{border-top:1px solid var(--line);margin-top:2rem;padding-top:1.2rem}h2{font-size:1.1rem;margin:0 0 .6rem}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.5rem 1rem .5rem 0;font-weight:400;white-space:nowrap}thead th{color:var(--soft);font-size:.87rem}tbody tr+tr>*{border-top:1px solid var(--line)}.n{text-align:right;font-variant-numeric:tabular-nums}
 .bar{width:45%;min-width:9rem}.bar span{display:block;height:.75rem;background:var(--rail);border-radius:0 4px 4px 0}.bar i{display:block;height:100%;background:var(--pass);border-radius:0 4px 4px 0}
 ul{list-style:none;margin:0;padding:0}li{padding:.5rem 0;overflow-wrap:anywhere}li+li{border-top:1px solid var(--line)}li small{display:block}a{color:var(--link)}
-</style><h1>What shipped with proof</h1>${all.merged ? `<p class="big">${share(all)}</p><p class="lead">${all.proved} of ${all.merged} merged pull requests with code had tests that proved the change.</p>` : `<p class="lead">${NONE}</p>`}
+`;
+
+// One file that opens anywhere, with nothing loaded from the network.
+export function page(rows, { since, now = new Date(), server = 'https://github.com' }) {
+  const all = summary(rows), open = rows.filter(r => WHY[r.verdict]).reverse(), day = d => d.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const line = (name, s) => `<tr><th scope="row">${esc(name)}</th><td class="bar"><span aria-hidden="true"><i style="width:${s.percent || 0}%"></i></span></td><td class="n"><b>${share(s)}</b></td><td class="n">${s.proved}</td><td class="n">${s.unproved}</td><td class="n">${s.unknown + s.outdated + s.none}</td></tr>`;
+  const lines = (title, first, list) => `<section><h2>${title}</h2><div class="scroll"><table><thead><tr><th scope="col">${first}</th><th scope="col" colspan="2">Share proved</th><th scope="col" class="n">Proved</th><th scope="col" class="n">Not proved</th><th scope="col" class="n">Not checked</th></tr></thead><tbody>${list.map(([n, s]) => line(n, s)).join('')}</tbody></table></div></section>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What shipped with proof</title><style>${STYLE}</style><h1>What shipped with proof</h1>${all.merged ? `<p class="big">${share(all)}</p><p class="lead">${all.proved} of ${all.merged} merged pull requests with code had tests that proved the change.</p>` : `<p class="lead">${NONE}</p>`}
 <p class="soft">${day(since)} to ${day(now)}.${all.broken ? ` ${all.broken} changed lines were broken on purpose, and the tests noticed ${all.noticed}.` : ''}${all.asked ? ` The linked issues asked for ${all.asked} things, and ${all.tested} have a test.` : ''}</p>
 ${all.merged ? lines('Over time', 'Month', byMonth(rows).filter(m => m.merged).map(m => [month(m.month), m])) : ''}${all.merged ? lines('By repository', 'Repository', byRepo(rows).filter(r => r.merged).map(r => [r.repo, r])) : ''}
 ${open.length ? `<section><h2>Merged without proof</h2><ul>${open.slice(0, 50).map(r => `<li><a href="${esc(`${server}/${r.repo}/pull/${r.number}`)}">${esc(r.title)}</a><small>${esc(r.repo)} #${r.number}. ${WHY[r.verdict]}.</small></li>`).join('')}</ul>${open.length > 50 ? `<p class="soft">And ${open.length - 50} older ones.</p>` : ''}</section>` : ''}
